@@ -1,10 +1,10 @@
 **[English](Proposal)**
 
-문서 **기술 제안서** · 버전 **0.3 초안** · 개정일 **2026-12-14** · 상태 **검토용**
+문서 **기술 제안서** · 버전 **0.4 초안** · 개정일 **2026-12-15** · 상태 **검토용**
 
-# Agent Connect Interface (ACI)
+# AgentGW (Agent Gateway)
 
-> AI 에이전트가 사용자를 대신해 쇼핑·예약 같은 서비스를 쓸 때 필요한 인증·권한·과금(AAA)을, MCP 위에 이미 업계 표준으로 쓰이는 규격들을 묶어 하나의 연결 규약으로 정의합니다.
+> 에이전트 AAA를 서비스 공통으로 처리하는 오픈소스 게이트웨이와, 그 게이트웨이가 구현하는 인터페이스 **ACI(Agent Connect Interface)**를 다룹니다. ACI는 AI 에이전트가 사용자를 대신해 쇼핑·예약 같은 서비스를 쓸 때 필요한 인증·권한·과금(AAA)을, MCP 위에 이미 업계 표준으로 쓰이는 규격들을 묶어 하나의 연결 규약으로 정의합니다.
 
 ## 01. 요약
 
@@ -18,7 +18,9 @@
 - **과금:** 호출 과금 기록 + 결제 어댑터(AP2·ACP·카드사 에이전트 토큰·국내 PG)
 - **감사:** 모든 변경 작업에 서명된 영수증, 해시 체인으로 삭제·끼워넣기 탐지
 
-서비스 제공자는 기존 API 앞에 **ACI 게이트웨이**를 붙여 단계적으로(식별 → 조회 → 거래 → 정산) 도입합니다.
+서비스 제공자는 기존 API 앞에 **AgentGW**를 붙여 단계적으로(식별 → 조회 → 거래 → 정산) 도입합니다.
+
+> **v0.4에서 달라진 점:** 레퍼런스 구현의 이름을 **AgentGW**로 정하고 MIT 라이선스로 배포합니다. ACI는 인터페이스 규격으로 남고, 프로토콜 식별자는 바뀌지 않았습니다. 자세한 내용은 [변경 이력](#23-변경-이력)을 보세요.
 
 > **v0.3에서 달라진 점:** 전체 구성과 요청 처리 흐름 도식([17장](#17-소프트웨어-스택과-처리-흐름)), [설치 가이드](#18-설치-가이드)와 [연동 가이드](#19-연동-가이드)를 더했고, 키 디렉터리 응답 서명, 결과 불명 실패의 재실행 금지, 위임 단위 한도 계산, 선택 설치형 관리 콘솔을 반영했습니다.
 
@@ -358,7 +360,7 @@ API 호출 하나하나를 바로 결제하는 방식(x402처럼 HTTP 402 응답
 sequenceDiagram
   actor U as 사용자
   participant A as 에이전트
-  participant G as ACI 게이트웨이
+  participant G as AgentGW
   participant AS as 인가 서버
   participant S as 서비스 API
   A->>G: GET /.well-known/aci.json
@@ -460,13 +462,13 @@ ACI가 막아야 할 대표 위협과 대응입니다. 에이전트 특유의 �
 | 개인정보보호법 (국외 이전) | 에이전트 운영사가 해외 사업자이거나 해외에서 처리하면, 회원 정보 제공이 국외 이전 규정의 적용을 받을 수 있음 | 운영사 등록 시 처리 국가를 받고, `aci:profile` 동의 화면에 이전받는 자와 국가를 표시 |
 | 본인확인 | 본인확인이 필요한 업종(의료 예약, 금융 상품 등) | 인가 서버에서 본인인증으로 단계 상향, 에이전트는 결과만 전달받음 |
 
-## 16. 레퍼런스 구현
+## 16. 레퍼런스 구현: AgentGW
 
-MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 있었기 때문입니다. ACI도 규격 문서와 함께 다음을 오픈소스로 냅니다.
+MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 있었기 때문입니다. 그래서 규격 문서와 함께 다음을 **AgentGW**라는 이름의 MIT 라이선스 오픈소스로 냅니다([github.com/r2d209git/AgentGW](https://github.com/r2d209git/AgentGW)). ACI는 인터페이스이고, AgentGW는 그 인터페이스를 구현해 실제로 동작하는 게이트웨이입니다.
 
 | 구성 요소 | 역할 |
 |---|---|
-| ACI 게이트웨이 | 기존 API나 MCP 서버 앞에 붙는 프록시입니다. 에이전트 서명 검증, 토큰·권한·한도 검사, 요청량 제한, 사용량 기록, 재승인 연동, 영수증 서명을 맡습니다. 서비스는 비즈니스 로직만 유지하면 됩니다. |
+| AgentGW | 기존 API나 MCP 서버 앞에 붙는 프록시입니다. 에이전트 서명 검증, 토큰·권한·한도 검사, 요청량 제한, 사용량 기록, 재승인 연동, 영수증 서명을 맡습니다. 서비스는 비즈니스 로직만 유지하면 됩니다. |
 | 서비스용 SDK | 매니페스트 생성, 기존 REST API를 MCP 도구로 감싸는 어댑터, 결제 어댑터 인터페이스 |
 | 에이전트용 SDK | 매니페스트 읽기, 요청 서명, OAuth·토큰 교환, 영수증 검증과 보관 |
 | 적합성 테스트 | 레벨별 자동 점검 도구. 통과한 서비스와 에이전트에 ACI 레벨 표시를 부여 |
@@ -476,12 +478,12 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 게이트웨이는 모든 에이전트 요청의 길목에 있으므로, 붙이기 쉬워야 하고 느려지지 않아야 합니다. 그래서 두 부분으로 나눕니다.
 
 ```bash
-에이전트 ──HTTPS──▶ ┌──────────── ACI 게이트웨이 ─────────────┐ ──▶ 기존 서비스
+에이전트 ──HTTPS──▶ ┌──────────── AgentGW ─────────────┐ ──▶ 기존 서비스
                     │ 인터페이스 (Python · FastAPI)            │     (REST API 또는
                     │  매니페스트·메타데이터 게시, MCP 처리,     │      MCP 서버)
                     │  설정·정책, 상위 서비스 호출, 사용량 기록  │
                     │        │ 함수 호출 (PyO3)                 │
-                    │ 핵심 엔진 (Rust · aci_core)              │
+                    │ 핵심 엔진 (Rust · agentgw_core)              │
                     │  서명 베이스 구성·Ed25519 검증, JWS 서명·  │
                     │  검증, JWK 지문, 본문 다이제스트, 정규화   │
                     │  해시, 요청량 제한, nonce 캐시            │
@@ -507,11 +509,11 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 
 | 구성 요소 | 설치 | 언어 | 하는 일 |
 |---|---|---|---|
-| aci-gateway | 필수 | Python 3.12 · FastAPI | • 요청 처리: 공개 리스너, 요청 파이프라인, 정책·트랜잭션, 상위 서비스 연결<br>• 기록: 사용량, 영수증<br>• 운영: 설정 관리자, 지표·이벤트 수집, 플러그인 규격 |
-| aci_core | 필수 (게이트웨이에 포함) | Rust (PyO3 확장) | • 검증: 요청 서명, 토큰, DPoP, 디렉터리 응답 서명<br>• 계산: 본문 다이제스트, JSON 정규화<br>• 제어: 요청량 제한, nonce 캐시<br>• 같은 엔진을 에이전트용 SDK도 씁니다. |
+| agentgw | 필수 | Python 3.12 · FastAPI | • 요청 처리: 공개 리스너, 요청 파이프라인, 정책·트랜잭션, 상위 서비스 연결<br>• 기록: 사용량, 영수증<br>• 운영: 설정 관리자, 지표·이벤트 수집, 플러그인 규격 |
+| agentgw_core | 필수 (게이트웨이에 포함) | Rust (PyO3 확장) | • 검증: 요청 서명, 토큰, DPoP, 디렉터리 응답 서명<br>• 계산: 본문 다이제스트, JSON 정규화<br>• 제어: 요청량 제한, nonce 캐시<br>• 같은 엔진을 에이전트용 SDK도 씁니다. |
 | 상태 저장소 | 필수 (둘 중 하나) | 메모리 또는 Redis | 요청량, nonce, 멱등 키, 금액 한도 사용량을 둡니다. 메모리는 프로세스 1개 전용이고, 여러 대로 늘릴 때는 Redis를 씁니다. |
 | 기록 DB | 필수 (자동 생성) | SQLite | 사용량 기록, 영수증 해시 체인, 설정 변경 감사, 경보 이벤트를 둡니다. |
-| aci-admin | 선택 | Python + React | 관리 콘솔입니다. 관측 화면, 설정 조회·추가·수정·되돌리기, Prometheus `/metrics`를 제공하고, 별도 포트에서만 열립니다. |
+| agentgw-admin | 선택 | Python + React | 관리 콘솔입니다. 관측 화면, 설정 조회·추가·수정·되돌리기, Prometheus `/metrics`를 제공하고, 별도 포트에서만 열립니다. |
 
 ### 요청 한 건이 지나는 길
 
@@ -526,7 +528,7 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 
 ## 18. 설치 가이드
 
-대상은 기존 서비스 앞에 ACI 게이트웨이를 두려는 **서비스 운영자**입니다. 게이트웨이만 설치해도 ACI의 모든 기능(L1~L3)이 동작합니다. 관리 콘솔은 원할 때 덧붙입니다.
+대상은 기존 서비스 앞에 AgentGW를 두려는 **서비스 운영자**입니다. 게이트웨이만 설치해도 ACI의 모든 기능(L1~L3)이 동작합니다. 관리 콘솔은 원할 때 덧붙입니다.
 
 - **준비물:** Linux 서버, Python 3.12, Rust 툴체인(소스에서 빌드할 때), 공개 HTTPS 주소, 그리고 앞단에서 TLS를 종료할 로드밸런서나 리버스 프록시
 - **미리 정할 것:** 공개할 도구와 권한 범위, 상위 서비스 주소(REST 또는 MCP), 토큰을 발급할 인가 서버, 허용할 에이전트 운영사
@@ -539,14 +541,14 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
    ```bash
    python3.12 -m venv .venv
    .venv/bin/pip install maturin
-   (cd core/aci-core-py && VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --release)
+   (cd core/agentgw-core-py && VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --release)
    .venv/bin/pip install -e gateway            # Redis를 쓸 때: -e 'gateway[redis]'
    ```
 2. **영수증 서명 키를 만듭니다.** 게이트웨이가 발급하는 영수증에 서명할 Ed25519 개인키입니다. 공개키는 `/.well-known/aci-receipt-keys.json`으로 자동 공개됩니다.
 
    ```bash
    mkdir -p keys
-   .venv/bin/python -c "import aci_core; print(aci_core.generate_ed25519_jwk())" > keys/receipt.jwk.json
+   .venv/bin/python -c "import agentgw_core; print(agentgw_core.generate_ed25519_jwk())" > keys/receipt.jwk.json
    chmod 600 keys/receipt.jwk.json
    ```
 3. **`gateway.yaml`을 씁니다.** 아래는 REST API 하나를 도구 두 개로 여는 최소 설정입니다. 전체 항목은 `examples/restaurant/gateway.yaml`과 `gateway/README.md`에 있습니다.
@@ -565,7 +567,7 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
      registered_only: true
      allowed_directories:
        - "https://agent.example/.well-known/http-message-signatures-directory"
-   metering:  { db_path: "var/aci.db", price_krw: { "aci:read": 0, "aci:purchase": 50 } }
+   metering:  { db_path: "var/agentgw.db", price_krw: { "aci:read": 0, "aci:purchase": 50 } }
    receipts:  { signing_key_file: "keys/receipt.jwk.json" }
    state:     { backend: memory }                  # 여러 대: { backend: redis, redis_url: "redis://..." }
    tools:
@@ -586,7 +588,7 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 4. **실행합니다.** 게이트웨이는 내부 포트에서 요청을 받고, 공개 HTTPS는 앞단 프록시가 받아서 넘겨 줍니다.
 
    ```bash
-   .venv/bin/python -m aci_gateway --config gateway.yaml --host 127.0.0.1 --port 8000
+   .venv/bin/python -m agentgw --config gateway.yaml --host 127.0.0.1 --port 8000
    ```
 5. **동작을 확인합니다.** 아래 세 주소가 모두 응답하면 에이전트를 붙일 준비가 끝난 것입니다.
 
@@ -605,8 +607,8 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 | 프로세스 수 | 메모리 저장소면 1개, 늘릴 때는 Redis로 전환 | 메모리 저장소로 여러 프로세스를 띄우면 게이트웨이가 시작을 거부합니다. |
 | 변경 작업 토큰 | `require_dpop: true` | 토큰이 유출돼도 에이전트 키가 없으면 쓸 수 없습니다. |
 | 디렉터리 응답 서명 | `directory.require_signed_response: true`(기본값) | 운영사가 갖고 있지 않은 키가 디렉터리에 끼어드는 것을 막습니다. |
-| 감사 기록 외부 보관 | Prometheus나 로그 시스템에 `aci_config_audit_head` 지표와 `config_change` 이벤트 보관 | DB 쓰기 권한을 가진 사람이 감사 기록을 고치거나 끝부분을 지우면, 바깥에 남겨 둔 마지막 기록 위치와 대조해야 찾아낼 수 있습니다. |
-| 백업 | `var/aci.db`와 `config_history` 디렉터리 | 영수증 체인과 설정 감사 기록은 분쟁·감사에 대응할 자료입니다(기본 5년 보존). |
+| 감사 기록 외부 보관 | Prometheus나 로그 시스템에 `agentgw_config_audit_head` 지표와 `config_change` 이벤트 보관 | DB 쓰기 권한을 가진 사람이 감사 기록을 고치거나 끝부분을 지우면, 바깥에 남겨 둔 마지막 기록 위치와 대조해야 찾아낼 수 있습니다. |
+| 백업 | `var/agentgw.db`와 `config_history` 디렉터리 | 영수증 체인과 설정 감사 기록은 분쟁·감사에 대응할 자료입니다(기본 5년 보존). |
 
 ### 선택 설치: 관리 콘솔 플러그인
 
@@ -618,12 +620,12 @@ MCP가 빠르게 퍼진 이유는 스펙과 함께 바로 쓸 수 있는 SDK가 
 1. **플러그인을 설치합니다.** 화면은 빌드된 상태로 패키지에 들어 있어서 Node.js가 필요 없습니다.
 
    ```bash
-   .venv/bin/pip install -e plugins/aci-admin      # 배포판: pip install 'aci-gateway[admin]'
+   .venv/bin/pip install -e plugins/agentgw-admin      # 배포판: pip install 'agentgw[admin]'
    ```
 2. **접속 토큰을 만듭니다.** 토큰은 한 번만 출력되고, 설정에는 해시값만 들어갑니다. 조회만 하는 사람은 `viewer`, 설정을 바꾸는 사람은 `editor`로 만듭니다.
 
    ```bash
-   .venv/bin/python -m aci_admin token --name platform --role editor
+   .venv/bin/python -m agentgw_admin token --name platform --role editor
    ```
 3. **설정에 플러그인을 적고 게이트웨이를 다시 시작합니다.**
 
@@ -702,7 +704,7 @@ ACI에는 네 당사자가 연결됩니다. 각자 무엇을 준비하고 무엇
       - **응답마다 디렉터리 서명**을 붙입니다. 키마다 서명 한 개, 만료 시각 필수, 유효 기간은 최대 24시간입니다.
 
    ```bash
-   sig_input, sig = aci_core.sign_directory_response(
+   sig_input, sig = agentgw_core.sign_directory_response(
        "agent.example", private_jwks_json, created=now, expires=now + 3600)
    # 응답 헤더: Content-Type: application/http-message-signatures-directory+json
    #           Signature-Input: sig_input   Signature: sig
@@ -761,10 +763,10 @@ ACI에는 네 당사자가 연결됩니다. 각자 무엇을 준비하고 무엇
       - 콘솔 플러그인을 쓰면 그 포트의 `/metrics`
       - 플러그인 없이 쓰면 `observability.metrics_bind`로 연 전용 포트
 
-      - 요청 수·지연: `aci_requests_total`, `aci_request_duration_seconds`
-      - 거부 사유: `aci_denials_total`
-      - 결과 불명: `aci_upstream_requests_total{outcome="unknown"}`
-      - 경보: `aci_alarms_total`
+      - 요청 수·지연: `agentgw_requests_total`, `agentgw_request_duration_seconds`
+      - 거부 사유: `agentgw_denials_total`
+      - 결과 불명: `agentgw_upstream_requests_total{outcome="unknown"}`
+      - 경보: `agentgw_alarms_total`
 - **경보로 걸어 둘 것:**
 
       - 결과 불명 증가: 서비스 장애일 수 있고, 실제 처리 여부를 대사해야 합니다.
@@ -837,10 +839,11 @@ ACI에는 네 당사자가 연결됩니다. 각자 무엇을 준비하고 무엇
 
 | 버전 | 날짜 | 변경 |
 |---|---|---|
+| 0.4 | 2026-12-15 | 레퍼런스 구현의 이름을 **AgentGW**(Agent Gateway)로 정했습니다. ACI는 인터페이스 규격으로 남고, AgentGW는 이를 구현한 실동작 게이트웨이 소스입니다. 구현 식별자를 바꿨습니다(패키지 `agentgw`, `agentgw_admin`, `agentgw_core`, 지표 `agentgw_*`). 프로토콜 식별자(`aci:*` 스코프, `/.well-known/aci.json`, `aci_*` 오류 코드, `ACI-Version`)는 그대로입니다. MIT 라이선스로 배포합니다. |
 | 0.3 | 2026-12-14 | • 신설: 소프트웨어 스택과 처리 흐름(구성도·요청 처리 단계 도식), 설치 가이드, 연동 가이드(서비스·에이전트 운영사·인가 서버·관제)<br>• 인증: 키 디렉터리 응답 서명(디렉터리에 실린 키마다 서명, 만료 시각 필수, 캐시는 서명 만료까지)<br>• 신뢰성: 결과 불명 실패(타임아웃·연결 끊김·5xx)는 한도를 유지하고 같은 멱등 키로 재실행하지 않음, 서비스에도 멱등 키 전달<br>• 권한: 금액 한도 사용량을 토큰이 아닌 위임(grant) 단위로 계산, 재승인 알림 폭주 방지<br>• 레퍼런스 구현: 관측(지표·이벤트), 설정 관리자(검증·적용·이력·감사·되돌리기), 선택 설치형 관리 콘솔 플러그인 |
 | 0.2 | 2026-12-08 | • 매니페스트: `tools`(도구-범위 매핑, 금액 경로), `identity.signature`, `agent_registration`, `receipts`(검증 키, 보존 기간) 추가, `ACI-Version` 헤더<br>• 인증: 본문 다이제스트·사용자 토큰 헤더 서명 필수, 대상 서비스 고정, 유효 시간·nonce 재전송 방지, keyid는 JWK 지문, 에이전트 등록·키 디렉터리 조회 규칙(SSRF 방지)·키 교체, pairwise 사용자 식별자<br>• 권한: 동의 방식 값 정의, 게이트웨이의 한도 집행, 재승인 문구는 서비스가 생성, RFC 9470 단계 상향, 권한 회수<br>• 과금: 사용량 기록 필드와 과금 대상, 월 명세 대조<br>• 감사: 영수증 `iss`·`kid`·`prev`(해시 체인)·멱등성 키, 검증 키 공개, 거부 기록, 보존 기간<br>• 신설: 신뢰성(멱등성 키, 표준 오류 코드, 장애 시 동작), 보안 위협 모델, 변경 이력<br>• 준수 레벨, 국내 법·제도(기록 보존, 국외 이전), 레퍼런스 구현(게이트웨이 구조: FastAPI + Rust), 미해결 과제, 참고 표준 보강 |
 | 0.1 | 2026-12-08 | 최초 초안 |
 
 ---
 
-*Agent Connect Interface 기술 제안서 v0.3 초안 · 2026-12-14 · 외부 표준 현황은 2026년 중반 기준이며 확정 전 재확인이 필요합니다.*
+*AgentGW / Agent Connect Interface 기술 제안서 v0.4 초안 · 2026-12-15 · MIT 라이선스 · 외부 표준 현황은 2026년 중반 기준이며 확정 전 재확인이 필요합니다.*

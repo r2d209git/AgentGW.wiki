@@ -1,10 +1,10 @@
 **[한국어](Proposal-ko)**
 
-Document **Technical proposal** · Version **0.3 draft** · Revised **2026-12-14** · Status **For review**
+Document **Technical proposal** · Version **0.4 draft** · Revised **2026-12-15** · Status **For review**
 
-# Agent Connect Interface (ACI)
+# AgentGW (Agent Gateway)
 
-> Defines a single connection protocol that combines existing industry-standard specifications on top of MCP to provide the authentication, authorization and billing (AAA) an AI agent needs when it uses services such as shopping or reservations on a user's behalf.
+> An open-source gateway that makes agent AAA common across services, and the interface it implements, **ACI (Agent Connect Interface)**. ACI defines a single connection protocol that combines existing industry-standard specifications on top of MCP to provide the authentication, authorization and billing (AAA) an AI agent needs when it uses services such as shopping or reservations on a user's behalf.
 
 ## 01. Summary
 
@@ -18,7 +18,9 @@ Agent services like Pickle have shown that users want to hand tasks to agents. T
 - **Billing:** per-call metering records + payment adapters (AP2, ACP, card-network agent tokens, Korean PGs)
 - **Audit:** a signed receipt for every state-changing operation, with a hash chain to detect deletion and insertion
 
-A service provider places an **ACI gateway** in front of its existing API and adopts ACI in stages (identification → lookup → transaction → settlement).
+A service provider places an **AgentGW** in front of its existing API and adopts ACI in stages (identification → lookup → transaction → settlement).
+
+> **What changed in v0.4:** The reference implementation is now called **AgentGW** and is released under the MIT license. ACI remains the interface specification; protocol identifiers are unchanged. See the [change log](#23-change-log).
 
 > **What changed in v0.3:** Added a diagram of the overall structure and request processing flow ([chapter 17](#17-software-stack-and-processing-flow)), an [installation guide](#18-installation-guide), and an [integration guide](#19-integration-guide). Also reflected signing of key directory responses, a ban on re-executing requests that failed with an unknown outcome, per-delegation limit calculation, and an optional installable admin console.
 
@@ -358,7 +360,7 @@ A user has asked an agent: "Book a table for two on Christmas Eve evening and pa
 sequenceDiagram
   actor U as User
   participant A as Agent
-  participant G as ACI gateway
+  participant G as AgentGW
   participant AS as Authorization server
   participant S as Service API
   A->>G: GET /.well-known/aci.json
@@ -460,13 +462,13 @@ The following are issues to examine during design, and legal review is needed be
 | Personal Information Protection Act (cross-border transfer) | If the agent operator is a foreign business or processes data abroad, providing member information may fall under the cross-border transfer rules | Collect the processing country at operator registration, and show the recipient and the country on the `aci:profile` consent screen |
 | Identity verification | Industries that require identity verification (medical reservations, financial products, etc.) | The authorization server raises the level through identity authentication (step-up authentication), and the agent receives only the result |
 
-## 16. Reference implementation
+## 16. Reference implementation: AgentGW
 
-MCP spread quickly because ready-to-use SDKs came with the specification. Along with the specification documents, ACI releases the following as open source.
+MCP spread quickly because ready-to-use SDKs came with the specification. Along with the specification documents, the following are released as open source under the MIT license as **AgentGW** ([github.com/r2d209git/AgentGW](https://github.com/r2d209git/AgentGW)). ACI is the interface; AgentGW is the running gateway that implements it.
 
 | Component | Role |
 |---|---|
-| ACI gateway | A proxy placed in front of an existing API or MCP server. It handles agent signature verification, token, scope and limit checks, rate limiting, usage recording, re-approval integration and receipt signing. The service only needs to keep its business logic. |
+| AgentGW | A proxy placed in front of an existing API or MCP server. It handles agent signature verification, token, scope and limit checks, rate limiting, usage recording, re-approval integration and receipt signing. The service only needs to keep its business logic. |
 | Service SDK | Manifest generation, an adapter that wraps an existing REST API as MCP tools, and the payment adapter interface |
 | Agent SDK | Reading manifests, signing requests, OAuth and token exchange, receipt verification and storage |
 | Conformance tests | Automated checking tools for each level. Services and agents that pass receive an ACI level badge |
@@ -476,12 +478,12 @@ MCP spread quickly because ready-to-use SDKs came with the specification. Along 
 The gateway sits in the path of every agent request, so it must be easy to attach and must not slow things down. It is therefore split into two parts.
 
 ```bash
-Agent ──HTTPS──▶ ┌──────────── ACI gateway ────────────────┐ ──▶ Existing service
+Agent ──HTTPS──▶ ┌──────────── AgentGW ────────────────┐ ──▶ Existing service
                  │ Interface (Python · FastAPI)             │     (REST API or
                  │  Publish manifest/metadata, MCP handling,│      MCP server)
                  │  config/policy, upstream calls, usage log│
                  │        │ function call (PyO3)            │
-                 │ Core engine (Rust · aci_core)            │
+                 │ Core engine (Rust · agentgw_core)            │
                  │  Signature base construction, Ed25519    │
                  │  verification, JWS signing/verification, │
                  │  JWK thumbprint, body digest, canonical  │
@@ -508,11 +510,11 @@ These diagrams show the parts that make up the reference implementation and the 
 
 | Component | Install | Language | What it does |
 |---|---|---|---|
-| aci-gateway | Required | Python 3.12 · FastAPI | • Request handling: public listener, request pipeline, policy and transactions, upstream service connection<br>• Records: usage, receipts<br>• Operations: config manager, metrics and event collection, plugin spec |
-| aci_core | Required (bundled with the gateway) | Rust (PyO3 extension) | • Verification: request signatures, tokens, DPoP, directory response signatures<br>• Computation: body digest, JSON canonicalization<br>• Control: rate limiting, nonce cache<br>• The agent SDK uses the same engine. |
+| agentgw | Required | Python 3.12 · FastAPI | • Request handling: public listener, request pipeline, policy and transactions, upstream service connection<br>• Records: usage, receipts<br>• Operations: config manager, metrics and event collection, plugin spec |
+| agentgw_core | Required (bundled with the gateway) | Rust (PyO3 extension) | • Verification: request signatures, tokens, DPoP, directory response signatures<br>• Computation: body digest, JSON canonicalization<br>• Control: rate limiting, nonce cache<br>• The agent SDK uses the same engine. |
 | State store | Required (one of two) | Memory or Redis | Holds rate limits, nonces, idempotency keys, and amount limit usage. Memory is for a single process only; use Redis when you scale out to several instances. |
 | Record DB | Required (created automatically) | SQLite | Holds usage records, the receipt hash chain, config change audit, and alert events. |
-| aci-admin | Optional | Python + React | The admin console. It provides monitoring screens, config viewing, adding, editing and rollback, and Prometheus `/metrics`, and it is opened only on a separate port. |
+| agentgw-admin | Optional | Python + React | The admin console. It provides monitoring screens, config viewing, adding, editing and rollback, and Prometheus `/metrics`, and it is opened only on a separate port. |
 
 ### The path of a single request
 
@@ -527,7 +529,7 @@ These diagrams show the parts that make up the reference implementation and the 
 
 ## 18. Installation guide
 
-This guide is for **service operators** who want to put an ACI gateway in front of an existing service. Installing the gateway alone enables every ACI feature (L1 to L3). Add the admin console when you want it.
+This guide is for **service operators** who want to put an AgentGW in front of an existing service. Installing the gateway alone enables every ACI feature (L1 to L3). Add the admin console when you want it.
 
 - **What you need:** A Linux server, Python 3.12, a Rust toolchain (when building from source), a public HTTPS address, and a load balancer or reverse proxy in front to terminate TLS
 - **Decide in advance:** The tools and scopes to expose, the upstream service address (REST or MCP), the authorization server that issues tokens, and the agent operators to allow
@@ -540,14 +542,14 @@ This guide is for **service operators** who want to put an ACI gateway in front 
    ```bash
    python3.12 -m venv .venv
    .venv/bin/pip install maturin
-   (cd core/aci-core-py && VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --release)
+   (cd core/agentgw-core-py && VIRTUAL_ENV=$PWD/../../.venv ../../.venv/bin/maturin develop --release)
    .venv/bin/pip install -e gateway            # When using Redis: -e 'gateway[redis]'
    ```
 2. **Create the receipt signing key.** This is the Ed25519 private key that signs the receipts the gateway issues. The public key is published automatically at `/.well-known/aci-receipt-keys.json`.
 
    ```bash
    mkdir -p keys
-   .venv/bin/python -c "import aci_core; print(aci_core.generate_ed25519_jwk())" > keys/receipt.jwk.json
+   .venv/bin/python -c "import agentgw_core; print(agentgw_core.generate_ed25519_jwk())" > keys/receipt.jwk.json
    chmod 600 keys/receipt.jwk.json
    ```
 3. **Write `gateway.yaml`.** Below is a minimal configuration that exposes one REST API as two tools. All options are in `examples/restaurant/gateway.yaml` and `gateway/README.md`.
@@ -566,7 +568,7 @@ This guide is for **service operators** who want to put an ACI gateway in front 
      registered_only: true
      allowed_directories:
        - "https://agent.example/.well-known/http-message-signatures-directory"
-   metering:  { db_path: "var/aci.db", price_krw: { "aci:read": 0, "aci:purchase": 50 } }
+   metering:  { db_path: "var/agentgw.db", price_krw: { "aci:read": 0, "aci:purchase": 50 } }
    receipts:  { signing_key_file: "keys/receipt.jwk.json" }
    state:     { backend: memory }                  # Multiple instances: { backend: redis, redis_url: "redis://..." }
    tools:
@@ -587,7 +589,7 @@ This guide is for **service operators** who want to put an ACI gateway in front 
 4. **Run it.** The gateway accepts requests on an internal port, and the proxy in front receives public HTTPS and forwards it.
 
    ```bash
-   .venv/bin/python -m aci_gateway --config gateway.yaml --host 127.0.0.1 --port 8000
+   .venv/bin/python -m agentgw --config gateway.yaml --host 127.0.0.1 --port 8000
    ```
 5. **Check that it works.** When all three addresses below respond, you are ready to connect agents.
 
@@ -606,8 +608,8 @@ This guide is for **service operators** who want to put an ACI gateway in front 
 | Number of processes | 1 with the memory store; switch to Redis to scale out | If you start several processes with the memory store, the gateway refuses to start. |
 | Tokens for mutating operations | `require_dpop: true` | Even if a token leaks, it cannot be used without the agent key. |
 | Directory response signing | `directory.require_signed_response: true` (default) | Prevents keys the operator does not hold from being slipped into the directory. |
-| Off-box audit retention | Keep the `aci_config_audit_head` metric and `config_change` events in Prometheus or a log system | If someone with DB write access edits the audit records or deletes the tail, it can be detected only by comparing against the last record position kept outside. |
-| Backup | `var/aci.db` and the `config_history` directory | The receipt chain and config audit records are material for disputes and audits (kept 5 years by default). |
+| Off-box audit retention | Keep the `agentgw_config_audit_head` metric and `config_change` events in Prometheus or a log system | If someone with DB write access edits the audit records or deletes the tail, it can be detected only by comparing against the last record position kept outside. |
+| Backup | `var/agentgw.db` and the `config_history` directory | The receipt chain and config audit records are material for disputes and audits (kept 5 years by default). |
 
 ### Optional install: admin console plugin
 
@@ -619,12 +621,12 @@ The gateway works the same without the console.
 1. **Install the plugin.** The UI is bundled in the package already built, so Node.js is not needed.
 
    ```bash
-   .venv/bin/pip install -e plugins/aci-admin      # Release: pip install 'aci-gateway[admin]'
+   .venv/bin/pip install -e plugins/agentgw-admin      # Release: pip install 'agentgw[admin]'
    ```
 2. **Create an access token.** The token is printed only once, and only its hash goes into the config. Create `viewer` for people who only view, and `editor` for people who change settings.
 
    ```bash
-   .venv/bin/python -m aci_admin token --name platform --role editor
+   .venv/bin/python -m agentgw_admin token --name platform --role editor
    ```
 3. **Add the plugin to the config and restart the gateway.**
 
@@ -703,7 +705,7 @@ Four parties connect through ACI. This section lists what each one prepares and 
       - Attach a **directory signature to every response**. Use one signature per key, an expiry time is required, and the validity period is at most 24 hours.
 
    ```bash
-   sig_input, sig = aci_core.sign_directory_response(
+   sig_input, sig = agentgw_core.sign_directory_response(
        "agent.example", private_jwks_json, created=now, expires=now + 3600)
    # Response headers: Content-Type: application/http-message-signatures-directory+json
    #           Signature-Input: sig_input   Signature: sig
@@ -762,10 +764,10 @@ Four parties connect through ACI. This section lists what each one prepares and 
       - If you use the console plugin, `/metrics` on that port
       - If you do not use the plugin, a dedicated port opened with `observability.metrics_bind`
 
-      - Request count and latency: `aci_requests_total`, `aci_request_duration_seconds`
-      - Denial reasons: `aci_denials_total`
-      - Unknown outcome: `aci_upstream_requests_total{outcome="unknown"}`
-      - Alarms: `aci_alarms_total`
+      - Request count and latency: `agentgw_requests_total`, `agentgw_request_duration_seconds`
+      - Denial reasons: `agentgw_denials_total`
+      - Unknown outcome: `agentgw_upstream_requests_total{outcome="unknown"}`
+      - Alarms: `agentgw_alarms_total`
 - **What to set alerts on:**
 
       - A rise in unknown outcomes: this may be a service outage, and you need to reconcile whether the requests were actually processed.
@@ -838,10 +840,11 @@ The schedule below is a proposal.
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.4 | 2026-12-15 | The reference implementation is named **AgentGW** (Agent Gateway): ACI stays the interface specification, AgentGW is the working gateway source that implements it. Implementation identifiers were renamed (packages `agentgw`, `agentgw_admin`, `agentgw_core`, metrics `agentgw_*`); protocol identifiers (`aci:*` scopes, `/.well-known/aci.json`, `aci_*` error codes, `ACI-Version`) are unchanged. Released under the MIT license. |
 | 0.3 | 2026-12-14 | • New: software stack and processing flow (component diagram and request processing step diagram), installation guide, integration guide (service, agent operator, authorization server, monitoring)<br>• Authentication: signed key directory responses (one signature per key listed in the directory, expiry time required, cache valid until the signature expires)<br>• Reliability: failures with unknown outcome (timeout, dropped connection, 5xx) keep the limit in place and are not re-executed with the same idempotency key, and the idempotency key is passed to the service as well<br>• Authorization: amount limit usage is counted per delegation (grant) rather than per token, and re-approval notification floods are prevented<br>• Reference implementation: observability (metrics, events), configuration manager (validate, apply, history, audit, roll back), optionally installed admin console plugin |
 | 0.2 | 2026-12-08 | • Manifest: added `tools` (tool-to-scope mapping, amount path), `identity.signature`, `agent_registration`, `receipts` (verification keys, retention period), and the `ACI-Version` header<br>• Authentication: body digest and user token header signing required, target service pinning, validity period and nonce replay prevention, keyid as JWK thumbprint, agent registration and key directory lookup rules (SSRF prevention), key rotation, pairwise user identifiers<br>• Authorization: defined consent method values, gateway enforcement of limits, re-approval text generated by the service, RFC 9470 step-up, permission revocation<br>• Billing: usage record fields and billable items, monthly statement reconciliation<br>• Audit: receipt `iss`, `kid`, `prev` (hash chain), and idempotency key, publishing verification keys, denial records, retention period<br>• New: reliability (idempotency keys, standard error codes, behavior during failures), security threat model, change log<br>• Expanded conformance levels, domestic laws and regulations (record retention, cross-border transfer), reference implementation (gateway structure: FastAPI + Rust), open issues, and referenced standards |
 | 0.1 | 2026-12-08 | First draft |
 
 ---
 
-*Agent Connect Interface Technical Proposal v0.3 draft · 2026-12-14 · The status of external standards is as of mid-2026 and should be rechecked before finalization.*
+*AgentGW / Agent Connect Interface Technical Proposal v0.4 draft · 2026-12-15 · MIT License · The status of external standards is as of mid-2026 and should be rechecked before finalization.*
